@@ -1,0 +1,33 @@
+{
+  "name": "pharma-mjml-email-builder",
+  "version": "1.0.0",
+  "description": "Reusable Node.js MJML pharma email generator powered by Vercel AI SDK (@ai-sdk/azure) with deterministic MLR-safe layout rules.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./normalizer": "./src/normalizer.js",
+    "./design-director": "./src/ai/designDirector.js",
+    "./mjml-builder": "./src/mjml/builder.js",
+    "./validator": "./src/validator.js"
+  },
+  "scripts": {
+    "generate": "node src/cli.js --input moduleDataTest.json --out output",
+    "generate:template": "node src/cli.js --input moduleDataTest.json --template template.json --out output",
+    "generate:template:offline": "node src/cli.js --input moduleDataTest.json --template template.json --out output --no-ai",
+    "generate:offline": "node src/cli.js --input moduleDataTest.json --out output --no-ai",
+    "generate:merged": "node src/cli.js --input moduleDataTest.json --out output --mode merged",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@ai-sdk/azure": "^2.0.0",
+    "ai": "^5.0.0",
+    "dotenv": "^16.4.7",
+    "json2mjml": "^1.0.3",
+    "mjml": "^4.15.3",
+    "zod": "^3.24.2"
+  }
+}

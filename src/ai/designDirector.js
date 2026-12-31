@@ -2,6 +2,7 @@ import { createAzure } from '@ai-sdk/azure';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { resolveAzureConfig } from '../config.js';
+import { applyBrandDesignToDesign, resolveBrandDesign } from '../brandDesign.js';
 import { mergeDesign } from '../mjml/utils.js';
 
 const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -161,12 +162,19 @@ export function buildDefaultDesign(normalized) {
  * Regulated `matchText`, `title`, and `componentUrl` strings are NEVER generated or edited by the LLM.
  */
 export async function generateDesignTokens(normalized, options = {}) {
+  const brandDesign = options.brandDesign?.hasPaletteOverrides !== undefined
+    ? options.brandDesign
+    : resolveBrandDesign(options.brandDesign);
+
+  const finalizeDesign = (base) =>
+    mergeDesign(applyBrandDesignToDesign(base, brandDesign), options.themeOverrides);
+
   const fallback = buildDefaultDesign(normalized);
   const warnings = [];
 
   if (options.useAI === false) {
     return {
-      design: mergeDesign(fallback, options.themeOverrides),
+      design: finalizeDesign(fallback),
       source: 'fallback-offline',
       warnings,
     };
@@ -178,7 +186,7 @@ export async function generateDesignTokens(normalized, options = {}) {
       `Azure OpenAI credentials incomplete (${azureConfig.missing.join(', ')}); using curated default design.`
     );
     return {
-      design: mergeDesign(fallback, options.themeOverrides),
+      design: finalizeDesign(fallback),
       source: 'fallback-missing-env',
       warnings,
     };
@@ -212,19 +220,26 @@ export async function generateDesignTokens(normalized, options = {}) {
       preview: r.matchText.slice(0, 70),
     }));
 
-    const templateMode = Boolean(options.templateAst);
+    const templateMode = Boolean(options.templateAst || options.template);
+    const brandPalettePrompt = brandDesign?.hasPaletteOverrides
+      ? `- BRAND LOCKED PALETTE: Honor these exact brand colors and choose harmonious WCAG-AA colors for any unspecified keys: ${JSON.stringify(brandDesign.palette)}.`
+      : null;
+
     const systemPrompt = [
       'You are an award-winning pharmaceutical email creative director designing a modern, executive-grade, eye-catching HTML/MJML email.',
       'STRICT RULES:',
       templateMode
         ? '- TEMPLATE MODE: This content will be embedded INSIDE an existing corporate white-canvas email template (after salutation). Focus strictly on refined visual palette (#FFFFFF cardBg, crisp deep primary/primaryDark, high-contrast accent) and claimStyles/reusableTextStyles variants. Keep hero/cta fields minimal/neutral placeholders.'
         : `- Write ALL user-facing framing copy (preheader, heroEyebrow, heroHeadline, heroSubtitle, sectionLabels, cta) in ${normalized.meta.languageName}. For Spanish pharma, translate "Claims" as "Mensajes clave" or "Evidencia clave" (never "Reclamaciones").`,
+      brandPalettePrompt,
       '- Do NOT fabricate statistics, clinical efficacy claims, safety statements, or URLs.',
       '- Choose a cohesive, refined, WCAG-AA high-contrast healthcare color palette: deep trustworthy primaryDark + primary, crisp rich accent (dark enough for white button text, e.g. teal #0D9488 or sapphire #0284C7), soft cool canvasBg (#EEF3F8-style), pure white cardBg, dark legible textPrimary, and a dark slate footerBg (e.g. #0F172A or #1E293B). Avoid neon or overly muddy palettes.',
       '- For claimStyles, be VERY SELECTIVE (editorial restraint): assign "stat-callout" to AT MOST 1 most impactful headline metric per module (never box consecutive or similar claims like multiple "0 Resistencias" rows). Assign "clean-item" to almost all other claims (75–90%) so the few highlighted callouts truly stand out.',
       '- For reusableTextStyles, pick "cta-banner" for access/action requests, "question-card" for reflective clinical questions, and "soft-note" otherwise.',
       '- Make the final cta copy welcoming, trustworthy, modern, and clearly actionable (short punchy buttonLabel). Keep secondaryNote purely informational/neutral (e.g. audience/update context, not promotional claims).',
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const userPrompt = JSON.stringify(
       {
@@ -273,14 +288,14 @@ export async function generateDesignTokens(normalized, options = {}) {
     };
 
     return {
-      design: mergeDesign(mergedWithAi, options.themeOverrides),
+      design: finalizeDesign(mergedWithAi),
       source: 'azure-openai',
       warnings,
     };
   } catch (err) {
     warnings.push(`Azure OpenAI design generation failed (${err.message}); using curated default design.`);
     return {
-      design: mergeDesign(fallback, options.themeOverrides),
+      design: finalizeDesign(fallback),
       source: 'fallback-error',
       warnings,
     };

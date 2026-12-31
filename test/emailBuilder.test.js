@@ -273,3 +273,174 @@ test('Template mode supports claim.glossary field alongside claim.abbreviation',
   assert.ok(result.html.includes('GL: gamma lambda'));
   assert.equal(result.html.includes('HiddenMod'), false);
 });
+
+test('Unified flow applies brandDesign tokens and cta { label, link } in standalone mode', async () => {
+  const brandDesign = {
+    palette: {
+      primary: '#1D4ED8',
+      primaryDark: '#1E3A8A',
+      accent: '#C2410C',
+      accentSoft: '#FFEDD5',
+      cardBg: '#FFFFFF',
+      border: '#CBD5E1',
+      footerBg: '#0F172A',
+    },
+    typography: {
+      fontFamily: "'Inter', Arial, sans-serif",
+      baseFontSize: '15px',
+    },
+    radius: {
+      card: '8px',
+      button: '4px',
+      image: '6px',
+    },
+    componentStyles: {
+      highlightCardVariant: 'top-rule-card',
+    },
+  };
+
+  const result = await generatePharmaEmail(sampleModules.slice(0, 1), {
+    useAI: false,
+    validationLevel: 'strict',
+    brandDesign,
+    cta: {
+      label: 'Visit Brand Hub',
+      link: 'https://brand.example.com/hub',
+    },
+  });
+
+  assert.equal(result.auditReport.passed, true, JSON.stringify(result.auditReport.errors));
+  assert.equal(result.mjmlErrors.length, 0);
+  assert.equal(result.design.palette.primary, '#1D4ED8');
+  assert.equal(result.design.palette.accent, '#C2410C');
+  assert.ok(result.html.includes('#1D4ED8'));
+  assert.ok(result.html.includes('#C2410C'));
+  assert.ok(result.html.includes('Inter'));
+  assert.ok(result.mjml.includes('border-radius="4px"'));
+  assert.ok(result.mjml.includes('border-radius="8px"'));
+  assert.ok(result.html.includes('https://brand.example.com/hub'));
+  assert.ok(result.html.includes('Visit Brand Hub'));
+});
+
+test('Unified flow applies brandDesign tokens, cta { label, link }, and template path in template mode', async () => {
+  const brandDesign = {
+    palette: {
+      primary: '#4C1D95',
+      primaryDark: '#2E1065',
+      accent: '#7C3AED',
+      accentSoft: '#EDE9FE',
+      footerBg: '#1E1B4B',
+    },
+    typography: {
+      fontFamily: "'Roboto', Arial, sans-serif",
+    },
+    radius: {
+      button: '6px',
+      image: '8px',
+    },
+    citations: {
+      footnoteColor: '#2563EB',
+      glossaryColor: '#059669',
+      referenceColor: '#6D28D9',
+    },
+  };
+
+  const result = await generatePharmaEmail(sampleModules, {
+    useAI: false,
+    brandDesign,
+    template: 'template.json',
+    cta: {
+      label: 'Access Clinical Portal',
+      link: 'https://portal.example.org/clinical',
+      headline: 'Explore full clinical data',
+    },
+  });
+
+  assert.equal(result.auditReport.passed, true, JSON.stringify(result.auditReport.errors));
+  assert.ok(result.templateAst);
+
+  // Brand tokens applied across template-mode content, superscripts, and CTA
+  assert.ok(result.html.includes('#7C3AED'));
+  assert.ok(result.html.includes('#1E1B4B'));
+  assert.ok(result.html.includes('Roboto'));
+  assert.ok(result.html.includes('color:#2563EB'));
+  assert.ok(result.html.includes('color:#059669'));
+  assert.ok(result.html.includes('color:#6D28D9'));
+  assert.ok(result.mjml.includes('border-radius="6px"'));
+
+  // CTA rendered after injected modules and before closing userName}} / Footnotes
+  const idxClaims = result.html.indexOf('data-eb-section="claims"');
+  const idxCta = result.html.indexOf('data-eb-section="cta"');
+  const idxClosing = result.html.indexOf('userName}}');
+  assert.ok(idxClaims > 0 && idxClaims < idxCta);
+  assert.ok(idxCta < idxClosing);
+  assert.ok(result.html.includes('Access Clinical Portal'));
+  assert.ok(result.html.includes('https://portal.example.org/clinical'));
+  assert.ok(result.html.includes('Explore full clinical data'));
+  assert.equal(result.auditReport.checks.find((c) => c.name === 'template_cta_valid')?.passed, true);
+});
+
+test('Invalid brandDesign color token throws descriptive validation error', async () => {
+  await assert.rejects(
+    () =>
+      generatePharmaEmail(sampleModules.slice(0, 1), {
+        useAI: false,
+        brandDesign: {
+          palette: {
+            accent: 'not-a-hex',
+          },
+        },
+      }),
+    /Invalid brandDesign tokens/
+  );
+});
+
+test('Template mode supports button-only CTA and respects cta.enabled = false', async () => {
+  const withButton = await generatePharmaEmail(sampleModules.slice(0, 1), {
+    useAI: false,
+    template: sampleTemplateAst,
+    cta: {
+      label: 'Read More',
+      link: 'https://example.com/more',
+    },
+  });
+  assert.equal(withButton.auditReport.passed, true, JSON.stringify(withButton.auditReport.errors));
+  assert.ok(withButton.html.includes('Read More'));
+  assert.ok(withButton.html.includes('https://example.com/more'));
+
+  const disabled = await generatePharmaEmail(sampleModules.slice(0, 1), {
+    useAI: false,
+    template: sampleTemplateAst,
+    cta: {
+      enabled: false,
+      label: 'Should Not Render',
+      link: 'https://example.com/hidden',
+    },
+  });
+  assert.equal(disabled.auditReport.passed, true, JSON.stringify(disabled.auditReport.errors));
+  assert.equal(disabled.html.includes('Should Not Render'), false);
+  assert.equal(disabled.mjml.includes('data-eb-section="cta"'), false);
+});
+
+test('Footnotes, Abbreviations/Glossary, and References render inline without forced new lines', async () => {
+  const result = await generatePharmaEmail(sampleModules, {
+    useAI: false,
+    template: 'template.json',
+  });
+
+  assert.equal(result.auditReport.passed, true, JSON.stringify(result.auditReport.errors));
+
+  // No block-level <div> wrappers for individual citation rows
+  assert.equal(result.html.includes('<div data-eb-cite-row='), false);
+  assert.ok(result.html.includes('<span data-eb-cite-row="footnote"'));
+  assert.ok(result.html.includes('<span data-eb-cite-row="glossary"'));
+  assert.ok(result.html.includes('<span data-eb-cite-row="reference"'));
+
+  // Inline inside the existing template.json prefix div (not forced onto a new line after label)
+  const sections = result.templateAst.children[1].children[0].children;
+  for (const name of ['Footnotes', 'Glossary', 'References']) {
+    const content = sections.find((s) => s.attributes?.sectionName === name).children[0].children[0].content;
+    assert.ok(!content.includes('</div>\n<span'), `${name} should start inline inside the prefix div`);
+    assert.ok(!content.includes('<br/>'), `${name} should not contain forced <br/> line breaks`);
+  }
+});

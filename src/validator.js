@@ -1,3 +1,4 @@
+import { shouldRenderTemplateCta } from './config.js';
 import { decodeHtmlEntities, normalizeWhitespace } from './mjml/utils.js';
 
 /**
@@ -278,6 +279,38 @@ export function auditEmailOutput({
       prevRank = r;
     }
     checks.push({ name: 'strict_section_order', passed: orderFailures === 0, detail: `${orderFailures} violations` });
+
+    // 9T. Optional unified CTA placement & content check in template mode
+    if (shouldRenderTemplateCta(options.cta)) {
+      const ctaMarkerIdx = mjml.indexOf('data-eb-section="cta"');
+      const lastDataMarkerIdx = Math.max(
+        ...[...mjml.matchAll(/data-eb-(section|condition)="(claims|relatedClaims|reusableTexts|A|B)"/g)].map(
+          (m) => m.index ?? -1
+        ),
+        -1
+      );
+      const footnotesIdx = html.indexOf('Footnotes:');
+      const htmlCtaIdx = html.indexOf('data-eb-section="cta"');
+      const ctaLabel = options.cta?.label || options.cta?.buttonLabel || null;
+      const ctaLink = options.cta?.link || options.cta?.url || null;
+
+      const labelOk = !ctaLabel || plainHtml.includes(normalizeWhitespace(ctaLabel));
+      const linkOk = !ctaLink || html.includes(ctaLink);
+      const positionOk =
+        ctaMarkerIdx >= 0 &&
+        ctaMarkerIdx > lastDataMarkerIdx &&
+        (footnotesIdx < 0 || (htmlCtaIdx >= 0 && htmlCtaIdx < footnotesIdx));
+
+      const ctaOk = positionOk && labelOk && linkOk;
+      checks.push({
+        name: 'template_cta_valid',
+        passed: ctaOk,
+        detail: ctaOk ? 'CTA rendered after content with matching label/link' : `position=${positionOk} label=${labelOk} link=${linkOk}`,
+      });
+      if (!ctaOk) {
+        errors.push(`Template CTA check failed (position=${positionOk}, label=${labelOk}, link=${linkOk}).`);
+      }
+    }
   } else {
     // 4S. Strict section order check per module using standalone MJML marker comments
     let orderFailures = 0;
@@ -321,6 +354,15 @@ export function auditEmailOutput({
       });
       if (!ctaPlacedCorrectly) {
         errors.push('CTA section is missing or not positioned after all module data and before compliance footer.');
+      }
+
+      const ctaLabel = options.cta?.label || options.cta?.buttonLabel || null;
+      const ctaLink = options.cta?.link || options.cta?.url || null;
+      if (ctaLabel && !plainHtml.includes(normalizeWhitespace(ctaLabel))) {
+        errors.push(`CTA label missing from output: "${ctaLabel}"`);
+      }
+      if (ctaLink && !html.includes(ctaLink)) {
+        errors.push(`CTA link missing from output: "${ctaLink}"`);
       }
     }
   }

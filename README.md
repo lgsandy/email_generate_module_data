@@ -13,7 +13,9 @@ Reusable Node.js (ESM) library & CLI that builds modern, eye-catching, responsiv
 
 ## Usage
 
-### Library API
+### Unified Library API
+Pass `brandDesign`, `cta` (`label` & `link`), and optional `template` (JSON file path or parsed MJML AST object) through one single flow:
+
 ```js
 import { generatePharmaEmail } from './src/index.js';
 
@@ -23,15 +25,47 @@ const { mjml, html, design, auditReport } = await generatePharmaEmail(modulesArr
   onlyAvailableForUse: false,
   deduplicateRelatedClaims: true,
   includeComplianceFooter: true,
+  brandDesign: {
+    palette: {
+      primary: '#0F4C5C',
+      primaryDark: '#0A2540',
+      accent: '#0EA5A4',
+      accentSoft: '#E6F7F7',
+      footerBg: '#0F172A',
+    },
+    typography: {
+      fontFamily: "'Segoe UI', Helvetica, Arial, sans-serif",
+      baseFontSize: '14px',
+    },
+    radius: {
+      card: '16px',
+      button: '999px',
+      image: '10px',
+    },
+    citations: {
+      footnoteColor: '#0284C7',
+      glossaryColor: '#0D9488',
+      referenceColor: '#475569',
+    },
+    // componentStyles: { highlightCardVariant: 'accent-stripe' }, 'accent-stripe' | 'dark-spotlight' | 'top-rule-card' | 'minimal-quote'
+  },
   cta: {
     enabled: true,
-    url: 'https://your-portal.example/resources',
-    // Optional copy overrides (otherwise AI/default theme generates localized copy):
+    label: 'Explore Medical Resources',
+    link: 'https://your-portal.example/resources',
+    // Optional overrides:
     // headline: '...',
-    // buttonLabel: '...',
+    // description: '...',
+    // eyebrow: '...',
+    // secondaryNote: '...',
+    // templateMode: 'when-provided', // 'when-provided' | 'always' | 'never'
   },
+  // Omit `template` for standalone mode, or pass a file path / parsed MJML JSON AST object:
+  template: './template.json',
 });
 ```
+
+Legacy option aliases (`templateAst`, `themeOverrides`, `cta.buttonLabel`, `cta.url`) remain supported for backward compatibility. `brandDesign` can also be passed as a path to a JSON file.
 
 ### CLI
 ```bash
@@ -40,6 +74,15 @@ npm run generate:template  # Inject into template.json after {{customText(60)}} 
 npm run generate:offline   # Deterministic curated default theme
 npm run generate:merged    # Merges sections across modules
 npm test                   # Runs automated unit & compliance tests
+
+# Unified flow with brandDesign tokens, CTA label & link, and template:
+node src/cli.js \
+  --input moduleDataTest.json \
+  --template template.json \
+  --brand-design brand-design.json \
+  --cta-label "Explore Resources" \
+  --cta-link "https://your-portal.example/resources" \
+  --out output
 ```
 node src/cli.js --input moduleDataTest.json --template template.json --out output --superscript-mode alpha-glossary
 

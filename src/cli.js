@@ -6,6 +6,7 @@ function parseArgs(argv) {
   const args = {
     input: 'moduleDataTest.json',
     template: null,
+    brandDesign: null,
     out: 'output',
     mode: 'per-module',
     useAI: true,
@@ -26,6 +27,10 @@ function parseArgs(argv) {
       case '--template':
       case '-t':
         args.template = argv[++i];
+        break;
+      case '--brand-design':
+      case '-b':
+        args.brandDesign = argv[++i];
         break;
       case '--out':
       case '-o':
@@ -49,14 +54,21 @@ function parseArgs(argv) {
       case '--no-compliance':
         args.includeComplianceFooter = false;
         break;
+      case '--cta-link':
       case '--cta-url':
-        args.cta.url = argv[++i];
+        args.cta.link = argv[++i];
         break;
       case '--cta-label':
-        args.cta.buttonLabel = argv[++i];
+        args.cta.label = argv[++i];
         break;
       case '--cta-headline':
         args.cta.headline = argv[++i];
+        break;
+      case '--cta-description':
+        args.cta.description = argv[++i];
+        break;
+      case '--cta-template-mode':
+        args.cta.templateMode = argv[++i];
         break;
       case '--no-cta':
         args.cta.enabled = false;
@@ -76,15 +88,15 @@ async function main() {
   const rawJson = await fs.readFile(inputPath, 'utf8');
   const modules = JSON.parse(rawJson);
 
-  let templateAst = null;
-  if (args.template) {
-    const templatePath = path.resolve(process.cwd(), args.template);
-    templateAst = JSON.parse(await fs.readFile(templatePath, 'utf8'));
-    console.log(`Loaded template AST from ${templatePath}`);
-  }
-
   console.log(`Loaded ${Array.isArray(modules) ? modules.length : 0} module(s) from ${inputPath}`);
-  console.log(`Mode: ${templateAst ? 'template-inject' : args.mode} | AI Design Director: ${args.useAI ? 'enabled (Azure OpenAI)' : 'disabled (offline)'}`);
+  console.log(
+    `Mode: ${args.template ? 'template-inject' : args.mode} | AI Design Director: ${args.useAI ? 'enabled (Azure OpenAI)' : 'disabled (offline)'}`
+  );
+  console.log(
+    `Options: template=${args.template || 'none'} | brandDesign=${args.brandDesign || 'default'} | cta=${
+      args.cta.enabled === false ? 'disabled' : args.cta.label || args.cta.link ? `${args.cta.label || '(auto)'} -> ${args.cta.link || '(default)'}` : 'auto'
+    }`
+  );
 
   const result = await generatePharmaEmail(modules, {
     mode: args.mode,
@@ -93,8 +105,9 @@ async function main() {
     deduplicateRelatedClaims: args.deduplicateRelatedClaims,
     includeComplianceFooter: args.includeComplianceFooter,
     superscriptMode: args.superscriptMode,
+    brandDesign: args.brandDesign,
     cta: args.cta,
-    templateAst,
+    template: args.template,
   });
 
   await fs.mkdir(outDir, { recursive: true });

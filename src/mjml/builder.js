@@ -21,6 +21,10 @@ const FONT_STACK = "'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Ne
 export function buildEmailMjml(normalized, design, options = {}) {
   const opts = mergeOptions(options);
   const { palette } = design;
+  const fontStack = design.typography?.fontFamily || FONT_STACK;
+  const baseFontSize = design.typography?.baseFontSize || '14px';
+  const cardRadius = design.radius?.card || '16px';
+  const imageRadius = design.radius?.image || '12px';
 
   const moduleWrappers = [];
   if (opts.mode === 'merged') {
@@ -77,12 +81,12 @@ export function buildEmailMjml(normalized, design, options = {}) {
     <mj-title>${escapeHtml(design.heroHeadline)}</mj-title>
     <mj-preview>${escapeHtml(design.preheader)}</mj-preview>
     <mj-attributes>
-      <mj-all font-family="${FONT_STACK}" />
-      <mj-text padding="0" color="${palette.textPrimary}" font-size="14px" line-height="1.5" />
+      <mj-all font-family="${fontStack}" />
+      <mj-text padding="0" color="${palette.textPrimary}" font-size="${baseFontSize}" line-height="1.5" />
     </mj-attributes>
     <mj-style inline="inline">
-      .card-shell { border-radius: 16px; overflow: hidden; }
-      .chart-img img { border-radius: 0 0 12px 12px !important; }
+      .card-shell { border-radius: ${cardRadius}; overflow: hidden; }
+      .chart-img img { border-radius: 0 0 ${imageRadius} ${imageRadius} !important; }
     </mj-style>
     <mj-style>
       body {
@@ -92,7 +96,7 @@ export function buildEmailMjml(normalized, design, options = {}) {
         -webkit-font-smoothing: antialiased;
       }
       .card-shell > table {
-        border-radius: 16px !important;
+        border-radius: ${cardRadius} !important;
         overflow: hidden !important;
         box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06) !important;
       }

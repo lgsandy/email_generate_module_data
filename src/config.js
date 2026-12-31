@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 /**
  * Classifications (case-insensitive) that trigger Condition A:
@@ -27,8 +29,11 @@ export const DEFAULT_OPTIONS = Object.freeze({
   maxColumnsPerRow: 3,
   maxHighlightCardsPerModule: 1,
   maxWidth: '640px',
+  brandDesign: null,
   cta: {
     enabled: true,
+    label: null,
+    link: null,
     url: 'https://www.gileadmedicalinformation.com/',
     // Optional overrides — when omitted, AI Design Director or default theme supplies localized copy.
     eyebrow: null,
@@ -36,8 +41,11 @@ export const DEFAULT_OPTIONS = Object.freeze({
     description: null,
     buttonLabel: null,
     secondaryNote: null,
+    templateMode: 'when-provided', // 'when-provided' | 'always' | 'never'
+    explicit: false,
   },
   themeOverrides: null,
+  template: null,
   templateAst: null,
   insertAfterToken: '{{customText(60)}}',
   superscriptMode: 'per-section', // 'per-section' | 'alpha-glossary'
@@ -73,18 +81,90 @@ export function resolveAzureConfig(overrides = {}) {
 }
 
 /**
+ * Determine whether a template option was passed and load/parse it when it is a JSON file path.
+ */
+export async function resolveTemplateInput(template) {
+  if (template === null || template === undefined) {
+    return null;
+  }
+  if (typeof template === 'string') {
+    const templatePath = path.resolve(process.cwd(), template);
+    const raw = await fs.readFile(templatePath, 'utf8');
+    return JSON.parse(raw);
+  }
+  if (typeof template === 'object' && !Array.isArray(template)) {
+    return template;
+  }
+  throw new TypeError('options.template must be a parsed MJML JSON AST object or a path to a JSON file.');
+}
+
+function hasNonEmptyString(val) {
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
+/**
  * Merge caller options with DEFAULT_OPTIONS without mutating defaults.
+ * Normalizes backward-compatible aliases:
+ *  - cta.label <-> cta.buttonLabel
+ *  - cta.link  <-> cta.url
+ *  - template  <-> templateAst
  */
 export function mergeOptions(options = {}) {
+  const rawCta = options.cta || {};
+  const explicitLabel = hasNonEmptyString(rawCta.label)
+    ? rawCta.label.trim()
+    : hasNonEmptyString(rawCta.buttonLabel)
+      ? rawCta.buttonLabel.trim()
+      : null;
+  const explicitLink = hasNonEmptyString(rawCta.link)
+    ? rawCta.link.trim()
+    : hasNonEmptyString(rawCta.url)
+      ? rawCta.url.trim()
+      : null;
+
+  const isExplicitCta =
+    rawCta.explicit === true ||
+    explicitLabel !== null ||
+    explicitLink !== null ||
+    hasNonEmptyString(rawCta.headline) ||
+    hasNonEmptyString(rawCta.description) ||
+    hasNonEmptyString(rawCta.eyebrow);
+
+  const templateValue = options.template ?? options.templateAst ?? null;
+  const resolvedTemplateAst =
+    templateValue && typeof templateValue === 'object' && !Array.isArray(templateValue)
+      ? templateValue
+      : null;
+
+  const resolvedLink = explicitLink || DEFAULT_OPTIONS.cta.url;
+
   return {
     ...DEFAULT_OPTIONS,
     ...options,
+    template: templateValue,
+    templateAst: resolvedTemplateAst,
     cta: {
       ...DEFAULT_OPTIONS.cta,
-      ...(options.cta || {}),
+      ...rawCta,
+      label: explicitLabel,
+      buttonLabel: explicitLabel,
+      link: resolvedLink,
+      url: resolvedLink,
+      explicit: isExplicitCta,
     },
     chartClassifications: options.chartClassifications
       ? options.chartClassifications.map((c) => String(c).trim().toLowerCase())
       : [...CHART_CLASSIFICATIONS],
   };
+}
+
+/**
+ * Determine whether the CTA section should be rendered in template injection mode.
+ */
+export function shouldRenderTemplateCta(ctaOptions = {}) {
+  if (ctaOptions.enabled === false) return false;
+  const mode = ctaOptions.templateMode || 'when-provided';
+  if (mode === 'never') return false;
+  if (mode === 'always') return true;
+  return Boolean(ctaOptions.explicit);
 }

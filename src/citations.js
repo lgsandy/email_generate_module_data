@@ -80,7 +80,7 @@ export function indexToAlpha(idx) {
  *  - claim.abbreviation AND optional claim.glossary (merged into Glossary)
  *  - claim.references
  */
-export function buildCitations(normalized, { superscriptMode = 'per-section' } = {}) {
+export function buildCitations(normalized, { superscriptMode = 'per-section', colors = null } = {}) {
   const units =
     normalized.mode === 'merged'
       ? [{ claims: normalized.merged.claims, relatedClaims: normalized.merged.relatedClaims }]
@@ -190,9 +190,9 @@ export function buildCitations(normalized, { superscriptMode = 'per-section' } =
     references,
     byClaimId,
     colors: {
-      footnote: '#0284C7',
-      glossary: '#0D9488',
-      reference: '#475569',
+      footnote: colors?.footnoteColor || colors?.footnote || '#0284C7',
+      glossary: colors?.glossaryColor || colors?.glossary || '#0D9488',
+      reference: colors?.referenceColor || colors?.reference || '#475569',
     },
   };
 }

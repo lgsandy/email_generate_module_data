@@ -208,6 +208,22 @@ export function mergeDesign(base, overrides) {
       ...base.palette,
       ...(overrides.palette || {}),
     },
+    typography: {
+      ...(base.typography || {}),
+      ...(overrides.typography || {}),
+    },
+    radius: {
+      ...(base.radius || {}),
+      ...(overrides.radius || {}),
+    },
+    citations: {
+      ...(base.citations || {}),
+      ...(overrides.citations || {}),
+    },
+    componentStyles: {
+      ...(base.componentStyles || {}),
+      ...(overrides.componentStyles || {}),
+    },
     cta: {
       ...base.cta,
       ...(overrides.cta || {}),

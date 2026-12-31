@@ -6,6 +6,7 @@
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js",
+    "./brand-design": "./src/brandDesign.js",
     "./normalizer": "./src/normalizer.js",
     "./design-director": "./src/ai/designDirector.js",
     "./mjml-builder": "./src/mjml/builder.js",
